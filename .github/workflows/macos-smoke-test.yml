@@ -1,10 +1,8 @@
 name: macOS Apple Silicon Smoke Test
 
 on:
-  schedule:
-    # Daily at 2:30 AM UTC
-    - cron: '30 2 * * *'
-  workflow_dispatch:  # Manual trigger
+  # Schedule disabled on fork; run manually if needed.
+  workflow_dispatch:
 
 permissions:
   contents: read
