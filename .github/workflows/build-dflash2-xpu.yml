@@ -4,13 +4,21 @@ on:
   workflow_dispatch:
     inputs:
       image_tag:
-        description: Image tag to publish to GHCR
-        required: true
-        default: dflash2-quant-mapping
+        description: >-
+          Image tag to publish to GHCR. Leave empty to auto-tag as
+          dflash2-<short-sha>, which avoids clobbering existing tags.
+        required: false
+        default: ''
         type: string
   push:
     branches:
-      - dflash2-quant-config-fix
+      - '**'
+
+# Large multi-stage build; a newer push to the same branch supersedes the
+# in-progress build instead of queueing behind it.
+concurrency:
+  group: build-dflash2-xpu-${{ github.ref }}
+  cancel-in-progress: true
 
 permissions:
   contents: read
