@@ -5,8 +5,9 @@ on:
     inputs:
       image_tag:
         description: >-
-          Image tag to publish to GHCR. Leave empty to auto-tag as
-          dflash2-<short-sha>, which avoids clobbering existing tags.
+          Full image tag override. Leave empty to auto-tag as
+          <branch>-<short-sha>. Only set this when you intend to replace an
+          existing tag.
         required: false
         default: ''
         type: string
@@ -49,7 +50,9 @@ jobs:
           if [ -n "${INPUT_TAG:-}" ]; then
             tag="$INPUT_TAG"
           else
-            tag="dflash2-${GITHUB_SHA::12}"
+            # Docker tags cannot contain '/', so sanitize the branch name.
+            branch="${GITHUB_REF_NAME//\//-}"
+            tag="${branch,,}-${GITHUB_SHA::12}"
           fi
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
           echo "image=${REGISTRY}/${IMAGE_NAME}:$tag" >> "$GITHUB_OUTPUT"
