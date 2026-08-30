@@ -291,29 +291,47 @@ class GDNAttentionMetadataBuilder(AttentionMetadataBuilder[GDNAttentionMetadata]
                 num_decode_tokens = 0
 
             if num_prefills == 0 and num_decodes == 0:
-                spec_token_size = min(
-                    num_spec_decodes * (self.num_spec + 1),
-                    query_start_loc_cpu[-1].item(),
-                )
-                spec_token_indx = torch.arange(
-                    spec_token_size,
-                    dtype=torch.int32,
-                    device=query_start_loc.device,
-                )
-                non_spec_token_indx = torch.empty(
-                    0, dtype=torch.int32, device=query_start_loc.device
-                )
-                # Filter by spec_sequence_masks to exclude padded sequences
-                spec_state_indices_tensor = block_table_tensor[
-                    spec_sequence_masks_cpu, : self.num_spec + 1
-                ]
-                non_spec_state_indices_tensor = None
-                # Padded sequences are always at the back, so the first
-                # num_spec_decodes + 1 entries of query_start_loc already
-                # contain the correct cumulative token counts.
-                spec_query_start_loc = query_start_loc[: num_spec_decodes + 1]
-                non_spec_query_start_loc = None
-                non_spec_query_start_loc_cpu = None
+                expected_spec_token_size = num_spec_decodes * (self.num_spec + 1)
+                actual_spec_token_size = query_start_loc_cpu[-1].item()
+                if actual_spec_token_size < expected_spec_token_size:
+                    # B70_MTP_PARTIAL_FINAL_GROUP: The max-sequence boundary can
+                    # truncate the final speculative group. The XPU GDN kernel
+                    # requires complete groups, so process this final partial
+                    # group through the existing stateful non-spec prefill path.
+                    spec_sequence_masks = None
+                    spec_sequence_masks_cpu = None
+                    num_prefills = num_spec_decodes
+                    num_prefill_tokens = actual_spec_token_size
+                    num_spec_decodes = 0
+                    num_spec_decode_tokens = 0
+                    spec_token_indx = None
+                    non_spec_token_indx = None
+                    spec_state_indices_tensor = None
+                    non_spec_state_indices_tensor = block_table_tensor[:, 0]
+                    spec_query_start_loc = None
+                    non_spec_query_start_loc = query_start_loc
+                    non_spec_query_start_loc_cpu = query_start_loc_cpu
+                    num_accepted_tokens = None
+                else:
+                    spec_token_indx = torch.arange(
+                        expected_spec_token_size,
+                        dtype=torch.int32,
+                        device=query_start_loc.device,
+                    )
+                    non_spec_token_indx = torch.empty(
+                        0, dtype=torch.int32, device=query_start_loc.device
+                    )
+                    # Filter by spec_sequence_masks to exclude padded sequences
+                    spec_state_indices_tensor = block_table_tensor[
+                        spec_sequence_masks_cpu, : self.num_spec + 1
+                    ]
+                    non_spec_state_indices_tensor = None
+                    # Padded sequences are always at the back, so the first
+                    # num_spec_decodes + 1 entries of query_start_loc already
+                    # contain the correct cumulative token counts.
+                    spec_query_start_loc = query_start_loc[: num_spec_decodes + 1]
+                    non_spec_query_start_loc = None
+                    non_spec_query_start_loc_cpu = None
             else:
                 spec_token_masks = torch.repeat_interleave(
                     spec_sequence_masks,
@@ -362,8 +380,9 @@ class GDNAttentionMetadataBuilder(AttentionMetadataBuilder[GDNAttentionMetadata]
                     out=non_spec_query_start_loc_cpu[1:],
                 )
 
-            assert num_accepted_tokens is not None
-            num_accepted_tokens = num_accepted_tokens[spec_sequence_masks_cpu]
+            if spec_sequence_masks_cpu is not None:
+                assert num_accepted_tokens is not None
+                num_accepted_tokens = num_accepted_tokens[spec_sequence_masks_cpu]
 
         chunk_indices: torch.Tensor | None = None
         chunk_offsets: torch.Tensor | None = None
