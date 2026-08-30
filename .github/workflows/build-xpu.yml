@@ -1,4 +1,4 @@
-name: Build DFlash2 XPU image
+name: Build XPU image
 
 on:
   workflow_dispatch:
@@ -18,7 +18,7 @@ on:
 # Large multi-stage build; a newer push to the same branch supersedes the
 # in-progress build instead of queueing behind it.
 concurrency:
-  group: build-dflash2-xpu-${{ github.ref }}
+  group: build-xpu-${{ github.ref }}
   cancel-in-progress: true
 
 permissions:
