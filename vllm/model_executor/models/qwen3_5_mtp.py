@@ -303,6 +303,16 @@ class Qwen3_5MTP(LocalArgmaxMixin, nn.Module, SupportsMultiModal):
         hidden_states: torch.Tensor,
         spec_step_idx: int = 0,
     ) -> torch.Tensor | None:
+        if os.environ.get("B70_DRAFT_LMHEAD_INT4") == "1":
+            from vllm.model_executor.models.b70_draft_lmhead_int4 import (
+                build_draft_lmhead_int4,
+                draft_lmhead_int4_logits,
+            )
+
+            if getattr(self, "_b70_lmhead_int4", None) is None:
+                build_draft_lmhead_int4(self)
+            if getattr(self, "_b70_lmhead_int4", None) is not None:
+                return draft_lmhead_int4_logits(self, hidden_states)
         return self.logits_processor(self.lm_head, hidden_states)
 
     def load_weights(self, weights: Iterable[tuple[str, torch.Tensor]]) -> set[str]:
